@@ -572,17 +572,19 @@
   },
   "lowest-common-ancestor-in-binary-search-tree": {
     "completed_in_issues": [
-      92
+      92,
+      108
     ],
     "difficulty": "Medium",
-    "ease_factor": 2.6,
-    "interval": 3,
-    "last_rated": "2026-11-05",
-    "last_review": "2026-11-05",
-    "next_review": "2026-11-09",
+    "ease_factor": 2.75,
+    "interval": 8,
+    "last_rated": "2026-11-29",
+    "last_review": "2026-11-29",
+    "next_review": "2026-12-07",
     "processed_rating_comment_ids": [
       "5974596403",
-      "6670707571"
+      "6670707571",
+      "7249470113"
     ],
     "processed_submission_commits": [
       "2a45f9a70108e6fa0230e48f646654699f0f30b2",
@@ -590,7 +592,7 @@
       "7fad8122c2aab5c5e75e68410f7000c1fa1b26cc",
       "0001203f8030b9ed4e34355a74b5004682522733"
     ],
-    "review_count": 3,
+    "review_count": 4,
     "topic": "Data Structures & Algorithms"
   },
   "lru-cache": {
