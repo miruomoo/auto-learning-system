@@ -233,17 +233,19 @@
   "course-schedule": {
     "completed_in_issues": [
       80,
-      96
+      96,
+      108
     ],
     "difficulty": "Medium",
-    "ease_factor": 2.45,
-    "interval": 1,
-    "last_rated": "2026-11-12",
-    "last_review": "2026-11-12",
-    "next_review": "2026-11-13",
+    "ease_factor": 2.6,
+    "interval": 3,
+    "last_rated": "2026-11-30",
+    "last_review": "2026-11-30",
+    "next_review": "2026-12-03",
     "processed_rating_comment_ids": [
       "6305364366",
-      "6810734292"
+      "6810734292",
+      "7269501951"
     ],
     "processed_submission_commits": [
       "e368d4fe7b1fe2449062147ea326c2298a2e0877",
@@ -252,7 +254,7 @@
       "5e47e084a8a2be92fee537458b6e9b13d94c0460",
       "7bc1954c912e32f561d465b78401e6cc8393dbce"
     ],
-    "review_count": 2,
+    "review_count": 3,
     "topic": "Data Structures & Algorithms"
   },
   "daily-temperatures": {
@@ -386,22 +388,24 @@
   },
   "insert-new-interval": {
     "completed_in_issues": [
-      96
+      96,
+      108
     ],
     "difficulty": "Medium",
-    "ease_factor": 2.3,
-    "interval": 1,
-    "last_rated": "2026-11-12",
-    "last_review": "2026-11-12",
-    "next_review": "2026-11-13",
+    "ease_factor": 2.45,
+    "interval": 2,
+    "last_rated": "2026-11-30",
+    "last_review": "2026-11-30",
+    "next_review": "2026-12-02",
     "processed_rating_comment_ids": [
-      "6810829979"
+      "6810829979",
+      "7269501951"
     ],
     "processed_submission_commits": [
       "5f8b0b9fd016e6ce3502ba612ab94c03f5faf2c5",
       "12941af51812a3865837db9203a393902426c684"
     ],
-    "review_count": 1,
+    "review_count": 2,
     "topic": "Data Structures & Algorithms"
   },
   "jump-game": {
