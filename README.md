@@ -36,7 +36,7 @@ Solutions are organized by topic and problem ID. Two GitHub Actions workflows ha
 1. **Daily review (`main.yml`)** runs at 5:00 AM UTC. It finds due problems, updates review metadata, and creates or updates a daily GitHub Issue. Runs are limited to weekdays by default; the timezone and weekend policy are configurable.
 2. **Review feedback (`process-review-comment.yml`)** processes the repository owner's `review` and `pause` commands on daily review issues. Ratings update the spaced-repetition schedule, and completed issues are closed automatically.
 
-Both workflows serialize metadata updates to prevent conflicting changes. New submission commits mark a problem as completed without changing its SM-2 rating; review feedback controls interval and ease-factor changes.
+Both workflows serialize metadata updates to prevent conflicting changes. New submission commits mark a problem as completed without changing its FSRS stability or difficulty; review feedback controls interval scheduling using FSRS-5 (default target retention `0.85`, max interval `180` days), retrievability-based prioritization, hidden algorithmic pattern interleaving, load-balanced review dates, and optional daily recommendations for uncovered problems.
 
 ---
 

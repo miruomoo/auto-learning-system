@@ -1,11 +1,13 @@
 """
 Build the GitHub issue body for today's LeetCode review session.
 
-The issue body contains a numbered list of due problems plus instructions
-for submitting results via comments.  The number assigned to each problem
-is its **1-based position** in the due list, and that mapping is embedded
-in the issue body as a hidden JSON block so the comment parser can
-reconstruct it without re-running discovery.
+The issue body contains a numbered list of due problems (prioritized by FSRS
+retrievability and interleaved across algorithmic patterns), an optional
+recommended new problem from the solved pool not yet in reviews.json, and
+instructions for submitting results via comments.  The number assigned to each
+problem is its **1-based position** in the issue, and that mapping is embedded
+in the issue body as a hidden JSON block so the comment parser can reconstruct
+it without re-running discovery.
 
 Usage
 -----
@@ -28,10 +30,18 @@ from pathlib import Path
 _HERE = Path(__file__).parent
 sys.path.insert(0, str(_HERE))
 
-from scheduler import days_overdue, is_due, local_today  # noqa: E402
+from discovery import discover_problems, neetcode_pattern  # noqa: E402
+from scheduler import (  # noqa: E402
+    days_overdue,
+    is_due,
+    local_today,
+    recommend_new_problem,
+    select_daily_items,
+)
 
 _REPO_ROOT = Path(__file__).parent.parent
 _REVIEWS_PATH = _REPO_ROOT / ".leetcode-review" / "reviews.json"
+_CONFIG_PATH = _REPO_ROOT / ".leetcode-review" / "config.json"
 
 _DIFFICULTY_EMOJI = {"Hard": "🔴", "Medium": "🟡", "Easy": "🟢", "Unknown": "⚪"}
 
@@ -43,15 +53,11 @@ def _load_reviews() -> dict:
     return {}
 
 
-_DIFFICULTY_ORDER = {"Hard": 0, "Medium": 1, "Easy": 2, "Unknown": 3}
-
-_CONFIG_PATH = _REPO_ROOT / ".leetcode-review" / "config.json"
-
-
 def _load_config() -> dict:
     defaults = {
         "daily_show_limit": 3,
         "pause_until": None,
+        "recommend_new_problem": True,
         "weekend_enabled": False,
     }
     if not _CONFIG_PATH.exists():
@@ -61,6 +67,9 @@ def _load_config() -> dict:
             data = json.load(fh)
         config = {**defaults, **data}
         config["weekend_enabled"] = data.get("weekend_enabled") is True
+        config["recommend_new_problem"] = (
+            data.get("recommend_new_problem", True) is not False
+        )
         return config
     except (json.JSONDecodeError, OSError):
         return defaults
@@ -75,19 +84,6 @@ def _is_paused(config: dict, today: date) -> bool:
         return today <= date.fromisoformat(pause_until)
     except ValueError:
         return False
-
-
-def _sort_key(
-    item: tuple[str, dict],
-    today: date,
-    weekend_enabled: bool = False,
-):
-    problem_id, entry = item
-    diff_rank = _DIFFICULTY_ORDER.get(entry.get("difficulty", "Unknown"), 3)
-    overdue = days_overdue(entry, today, weekend_enabled)
-    ease = entry.get("ease_factor", 2.5)
-    last = entry.get("last_review") or "0000-00-00"
-    return (diff_rank, -overdue, ease, last)
 
 
 def _display_name(problem_id: str) -> str:
@@ -105,12 +101,31 @@ def _due_label(
     return f"{overdue} day{'s' if overdue != 1 else ''} overdue"
 
 
+def _format_problem_card(
+    idx: int,
+    problem_id: str,
+    meta: dict,
+    status_label: str,
+    status_value: str,
+) -> str:
+    diff = meta.get("difficulty", "Unknown")
+    topic = meta.get("topic", "Unknown")
+    emoji = _DIFFICULTY_EMOJI.get(diff, "⚪")
+    name = _display_name(problem_id)
+    return (
+        f"{idx}. {emoji} **{name}**\n"
+        f"   - Difficulty: {diff}\n"
+        f"   - Topic: {topic}\n"
+        f"   - {status_label}: {status_value}"
+    )
+
+
 def build_issue_body(today: date | None = None) -> tuple[str, list[tuple[str, dict]]]:
     """
     Build the Markdown body for the daily review issue.
 
     Returns (body_str, shown_items) where shown_items is the ordered list of
-    (problem_id, entry) pairs shown in the issue.
+    required ``(problem_id, entry)`` pairs shown in the issue.
     """
     config = _load_config()
     if today is None:
@@ -132,73 +147,120 @@ def build_issue_body(today: date | None = None) -> tuple[str, list[tuple[str, di
         for pid, entry in reviews.items()
         if is_due(entry, today, weekend_enabled)
     ]
-    due_items.sort(key=lambda x: _sort_key(x, today, weekend_enabled))
 
     max_daily = max(1, int(config["daily_show_limit"]))
-    shown_items = due_items[:max_daily]
-    deferred_items = due_items[max_daily:]
+    shown_items, deferred_items = select_daily_items(
+        due_items,
+        max_daily,
+        today,
+        weekend_enabled,
+        pattern_fn=neetcode_pattern,
+    )
 
-    if not shown_items:
+    recommended: tuple[str, dict] | None = None
+    covered_count = 0
+    total_discovered = 0
+    if config.get("recommend_new_problem") is True:
+        discovered = discover_problems(_REPO_ROOT)
+        total_discovered = len(discovered)
+        covered_count = sum(1 for pid in discovered if pid in reviews)
+        recommended = recommend_new_problem(
+            discovered,
+            reviews,
+            shown_ids=[pid for pid, _ in shown_items],
+            pattern_fn=neetcode_pattern,
+        )
+
+    if not shown_items and recommended is None:
         body = (
             f"## 📚 Today's LeetCode Reviews — {today.isoformat()}\n\n"
             "✅ No reviews scheduled for today. Come back tomorrow!"
         )
         return body, []
 
-    # Build numbered problem list
+    # Build numbered problem lists
     problem_lines: list[str] = []
-    # mapping: 1-based number -> problem_id (stored as JSON in the issue)
     problem_map: dict[str, str] = {}
     required_problem_map: dict[str, str] = {}
+    next_num = 1
+    recommended_section = ""
 
-    for idx, (problem_id, entry) in enumerate(shown_items, start=1):
-        diff = entry.get("difficulty", "Unknown")
-        topic = entry.get("topic", "Unknown")
-        emoji = _DIFFICULTY_EMOJI.get(diff, "⚪")
-        due_str = _due_label(entry, today, weekend_enabled)
-        name = _display_name(problem_id)
-        problem_map[str(idx)] = problem_id
-        required_problem_map[str(idx)] = problem_id
-        problem_lines.append(
-            f"{idx}. {emoji} **{name}**\n"
-            f"   - Difficulty: {diff}\n"
-            f"   - Topic: {topic}\n"
-            f"   - Due: {due_str}"
-        )
+    if shown_items:
+        for problem_id, entry in shown_items:
+            problem_map[str(next_num)] = problem_id
+            required_problem_map[str(next_num)] = problem_id
+            problem_lines.append(
+                _format_problem_card(
+                    next_num,
+                    problem_id,
+                    entry,
+                    "Due",
+                    _due_label(entry, today, weekend_enabled),
+                )
+            )
+            next_num += 1
 
-    problems_section = "\n\n".join(problem_lines)
+        problems_heading = "### Today's Problems"
+        problems_section = "\n\n".join(problem_lines)
 
-    # Summary line: how many shown vs total due
-    total_due = len(due_items)
-    shown_count = len(shown_items)
-    if total_due > shown_count:
-        summary_line = (
-            f"Showing {shown_count} of {total_due} problems due today "
-            f"(most overdue / hardest first). "
-            f"The remaining {total_due - shown_count} will appear in tomorrow's issue."
-        )
+        total_due = len(due_items)
+        shown_count = len(shown_items)
+        if total_due > shown_count:
+            summary_line = (
+                f"Showing {shown_count} of {total_due} problems due today "
+                f"(prioritized by recall probability, interleaved across patterns). "
+                f"The remaining {total_due - shown_count} will appear in upcoming issues."
+            )
+        else:
+            summary_line = f"{shown_count} problem(s) due today."
+
+        if recommended is not None:
+            rec_id, rec_meta = recommended
+            rec_num = next_num
+            problem_map[str(rec_num)] = rec_id
+            next_num += 1
+            rec_card = _format_problem_card(
+                rec_num, rec_id, rec_meta, "Status", "Not yet reviewed"
+            )
+            recommended_section = (
+                "\n\n---\n\n"
+                "### 🆕 Recommended New Problem\n\n"
+                f"Optional ({covered_count} of {total_discovered} solved problems covered). "
+                f"Rate it with `review {rec_num} easy` (or `medium` / `forgot`) to add it to your schedule.\n\n"
+                f"{rec_card}"
+            )
     else:
-        summary_line = f"{shown_count} problem(s) due today."
+        # No due reviews, but an uncovered problem is available — make it today's focus
+        assert recommended is not None
+        rec_id, rec_meta = recommended
+        problem_map["1"] = rec_id
+        required_problem_map["1"] = rec_id
+        shown_items = [(rec_id, rec_meta)]
+        problems_heading = "### 🆕 Recommended New Problem"
+        problems_section = _format_problem_card(
+            1, rec_id, rec_meta, "Status", "Not yet reviewed"
+        )
+        summary_line = (
+            f"No scheduled reviews due today — 1 new problem recommended "
+            f"({covered_count} of {total_discovered} solved problems covered)."
+        )
 
     # Optional deferred section
     if deferred_items:
         deferred_lines: list[str] = []
-        first_deferred_number = len(shown_items) + 1
-        for idx, (problem_id, entry) in enumerate(
-            deferred_items, start=first_deferred_number
-        ):
-            diff = entry.get("difficulty", "Unknown")
-            topic = entry.get("topic", "Unknown")
-            emoji = _DIFFICULTY_EMOJI.get(diff, "⚪")
-            due_str = _due_label(entry, today, weekend_enabled)
-            name = _display_name(problem_id)
-            problem_map[str(idx)] = problem_id
+        first_deferred_number = next_num
+        for problem_id, entry in deferred_items:
+            problem_map[str(next_num)] = problem_id
             deferred_lines.append(
-                f"{idx}. {emoji} **{name}**\n"
-                f"   - Difficulty: {diff}\n"
-                f"   - Topic: {topic}\n"
-                f"   - Due: {due_str}"
+                _format_problem_card(
+                    next_num,
+                    problem_id,
+                    entry,
+                    "Due",
+                    _due_label(entry, today, weekend_enabled),
+                )
             )
+            next_num += 1
         deferred_section = (
             "\n\n---\n\n"
             "### ⏭️ Deferred to Tomorrow\n\n"
@@ -210,7 +272,6 @@ def build_issue_body(today: date | None = None) -> tuple[str, list[tuple[str, di
     else:
         deferred_section = ""
 
-    # Hidden JSON blocks for command resolution and required completion tracking
     map_json = json.dumps(problem_map)
     required_map_json = json.dumps(required_problem_map)
 
@@ -253,9 +314,9 @@ pause <days>
 
 ---
 
-### Today's Problems
+{problems_heading}
 
-{problems_section}{deferred_section}
+{problems_section}{recommended_section}{deferred_section}
 
 ---
 

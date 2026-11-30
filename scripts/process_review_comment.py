@@ -36,7 +36,18 @@ _HERE = Path(__file__).parent
 sys.path.insert(0, str(_HERE))
 
 from daily_issue_lifecycle import issue_date_from_title  # noqa: E402
-from scheduler import local_today, reset_entry, schedule  # noqa: E402
+from discovery import discover_problems  # noqa: E402
+from scheduler import (  # noqa: E402
+    DEFAULT_DESIRED_RETENTION,
+    DEFAULT_MAX_INTERVAL_DAYS,
+    count_scheduled_dates,
+    local_today,
+    new_entry,
+    reset_entry,
+    resolve_desired_retention,
+    resolve_max_interval,
+    schedule,
+)
 
 _REPO_ROOT = Path(__file__).parent.parent
 _REVIEWS_PATH = _REPO_ROOT / ".leetcode-review" / "reviews.json"
@@ -131,7 +142,12 @@ def _save_reviews(reviews: dict) -> None:
 
 
 def _load_config() -> dict:
-    defaults: dict = {"pause_until": None, "weekend_enabled": False}
+    defaults: dict = {
+        "desired_retention": DEFAULT_DESIRED_RETENTION,
+        "max_interval_days": DEFAULT_MAX_INTERVAL_DAYS,
+        "pause_until": None,
+        "weekend_enabled": False,
+    }
     if not _CONFIG_PATH.exists():
         return defaults
     try:
@@ -139,6 +155,12 @@ def _load_config() -> dict:
             data = json.load(fh)
         config = {**defaults, **data}
         config["weekend_enabled"] = data.get("weekend_enabled") is True
+        config["desired_retention"] = resolve_desired_retention(
+            data.get("desired_retention")
+        )
+        config["max_interval_days"] = resolve_max_interval(
+            data.get("max_interval_days")
+        )
         return config
     except (json.JSONDecodeError, OSError):
         return defaults
@@ -300,7 +322,11 @@ def _display_name(problem_id: str) -> str:
 
 
 def _format_date(d: date) -> str:
-    return d.strftime("%B %-d, %Y")
+    return f"{d.strftime('%B')} {d.day}, {d.year}"
+
+
+def _format_short_date(d: date) -> str:
+    return f"{d.strftime('%b')} {d.day}"
 
 
 def _available_list(problem_map: dict[str, str]) -> str:
@@ -336,6 +362,9 @@ def process_commands(
     issue_date: date | None = None,
     issue_number: int | None = None,
     pause_offset_days: int = 0,
+    desired_retention: float = DEFAULT_DESIRED_RETENTION,
+    max_interval: int = DEFAULT_MAX_INTERVAL_DAYS,
+    discovered: dict[str, dict] | None = None,
 ) -> tuple[list[dict], list[str]]:
     """
     Apply each command to *reviews* (mutated in place).
@@ -344,9 +373,11 @@ def process_commands(
     the issue the comment was posted on (defaults to *today*).  An Easy,
     Medium or Forgot rating is skipped when the problem was already rated on
     or after *issue_date*, so reviewing a problem in two issues does not run
-    SM-2 twice.  Only the first command for a problem in a comment is applied.
-    *pause_offset_days* (the remaining pause) is added to each new
-    ``next_review`` so the interval starts counting when the pause ends.
+    the scheduler twice.  Only the first command for a problem in a comment is
+    applied.  When an untracked problem from *discovered* (such as a
+    recommended new problem) receives a rating, it is enrolled in *reviews*
+    automatically.  *pause_offset_days* (the remaining pause) is added to each
+    new ``next_review`` so the interval starts counting when the pause ends.
 
     Returns:
         results  – list of result dicts; skipped commands carry a ``skipped`` reason
@@ -380,11 +411,19 @@ def process_commands(
             continue
 
         if problem_id not in reviews:
-            errors.append(
-                f"❌ **Problem not found in reviews.json**\n\n"
-                f"Problem #{num} (`{problem_id}`) is not tracked."
-            )
-            continue
+            if rating in _RATINGS and discovered is not None and problem_id in discovered:
+                meta = discovered[problem_id]
+                enrolled = new_entry(today, weekend_enabled)
+                enrolled["difficulty"] = meta.get("difficulty", "Medium")
+                enrolled["topic"] = meta.get("topic", "Unknown")
+                enrolled["processed_submission_commits"] = []
+                reviews[problem_id] = enrolled
+            else:
+                errors.append(
+                    f"❌ **Problem not found in reviews.json**\n\n"
+                    f"Problem #{num} (`{problem_id}`) is not tracked."
+                )
+                continue
 
         processed_comments = reviews[problem_id].get("processed_rating_comment_ids", [])
         if comment_marker is not None and comment_marker in processed_comments:
@@ -416,13 +455,25 @@ def process_commands(
             )
             continue
 
-        reviews[problem_id] = (
-            reset_entry(reviews[problem_id], today, weekend_enabled)
-            if rating == "Reset"
-            else schedule(  # type: ignore[arg-type]
-                reviews[problem_id], rating, today, weekend_enabled
+        if rating == "Reset":
+            reviews[problem_id] = reset_entry(
+                reviews[problem_id], today, weekend_enabled
             )
-        )
+        else:
+            scheduled_counts = count_scheduled_dates(
+                reviews,
+                exclude_problem_id=problem_id,
+                weekend_enabled=weekend_enabled,
+            )
+            reviews[problem_id] = schedule(  # type: ignore[arg-type]
+                reviews[problem_id],
+                rating,
+                today,
+                weekend_enabled,
+                desired_retention=desired_retention,
+                max_interval=max_interval,
+                scheduled_counts=scheduled_counts,
+            )
         entry = reviews[problem_id]
         shift_next_review(entry, pause_offset_days)
         if rating in _RATINGS:
@@ -480,7 +531,7 @@ def build_reply(
                     lines.append(
                         f"{r['num']}. **{r['name']}**\n"
                         f"   - Result: {r['rating']}\n"
-                        f"   - Next review: {r['next_review'].strftime('%b %-d')}\n"
+                        f"   - Next review: {_format_short_date(r['next_review'])}\n"
                         f"   - New interval: {r['interval']} day{'s' if r['interval'] != 1 else ''}"
                     )
             parts.append("\n".join(lines))
@@ -583,6 +634,7 @@ def main() -> None:
             else:
                 issue_date = issue_date_from_title(issue.get("title") or "") or today
                 reviews = _load_reviews()
+                discovered = discover_problems(_REPO_ROOT)
                 results, errors = process_commands(
                     commands,
                     problem_map,
@@ -593,15 +645,25 @@ def main() -> None:
                     issue_date=issue_date,
                     issue_number=args.issue_number,
                     pause_offset_days=remaining_pause_days(config, today),
+                    desired_retention=resolve_desired_retention(
+                        config.get("desired_retention")
+                    ),
+                    max_interval=resolve_max_interval(
+                        config.get("max_interval_days")
+                    ),
+                    discovered=discovered,
                 )
                 if results:
                     _save_reviews(reviews)
-                all_done = all_required_problems_reviewed(
-                    reviews,
-                    extract_required_problem_map(issue_body, problem_map),
-                    issue_date,
-                    args.issue_number,
-                )
+                if errors and not results:
+                    all_done = False
+                else:
+                    all_done = all_required_problems_reviewed(
+                        reviews,
+                        extract_required_problem_map(issue_body, problem_map),
+                        issue_date,
+                        args.issue_number,
+                    )
 
     # 3. Signal whether the issue can be closed before replying, so a failed
     #    reply cannot skip the close check

@@ -1,7 +1,9 @@
 {
-  "auto_forgot_after_days": 30,
   "daily_show_limit": 3,
+  "desired_retention": 0.85,
+  "max_interval_days": 180,
   "pause_until": "2026-10-19",
+  "recommend_new_problem": true,
   "system_start_date": "2026-08-06",
   "weekend_enabled": false
 }

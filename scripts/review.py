@@ -39,7 +39,21 @@ _HERE = Path(__file__).parent
 sys.path.insert(0, str(_HERE))
 
 from discovery import discover_problems, neetcode_difficulty  # noqa: E402
-from scheduler import days_overdue, is_due, local_today, new_entry, review_date, schedule  # noqa: E402
+from scheduler import (  # noqa: E402
+    DEFAULT_DESIRED_RETENTION,
+    DEFAULT_MAX_INTERVAL_DAYS,
+    count_scheduled_dates,
+    days_overdue,
+    entry_retrievability,
+    is_due,
+    local_today,
+    new_entry,
+    resolve_desired_retention,
+    resolve_max_interval,
+    review_date,
+    schedule,
+    sort_due_items,
+)
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -73,8 +87,10 @@ def _load_config() -> dict:
     """Load .leetcode-review/config.json, returning sensible defaults if missing."""
     defaults = {
         "system_start_date": None,
-        "auto_forgot_after_days": 14,
         "daily_show_limit": 3,
+        "desired_retention": DEFAULT_DESIRED_RETENTION,
+        "max_interval_days": DEFAULT_MAX_INTERVAL_DAYS,
+        "recommend_new_problem": True,
         "pause_until": None,
         "weekend_enabled": False,
     }
@@ -85,6 +101,15 @@ def _load_config() -> dict:
             data = json.load(fh)
         config = {**defaults, **data}
         config["weekend_enabled"] = data.get("weekend_enabled") is True
+        config["desired_retention"] = resolve_desired_retention(
+            data.get("desired_retention")
+        )
+        config["max_interval_days"] = resolve_max_interval(
+            data.get("max_interval_days")
+        )
+        config["recommend_new_problem"] = (
+            data.get("recommend_new_problem", True) is not False
+        )
         return config
     except (json.JSONDecodeError, OSError):
         return defaults
@@ -184,6 +209,7 @@ def _has_established_schedule(entry: dict) -> bool:
         or entry.get("last_review") is not None
         or entry.get("interval", 1) != 1
         or entry.get("ease_factor", 2.5) != 2.5
+        or "stability" in entry
     )
 
 
@@ -192,14 +218,18 @@ def _record_submission(
     event: SubmissionEvent,
     weekend_enabled: bool = False,
 ) -> None:
-    """Record a completion without applying an SM-2 rating."""
+    """Record a completion without applying an FSRS rating."""
     submission_date = event.submission_date
+    entry.setdefault("processed_submission_commits", []).append(event.commit)
+    # Preserve a rating already recorded on the same day so load-balanced
+    # scheduling is not overwritten by a follow-up commit sync.
+    if entry.get("last_rated") == submission_date.isoformat():
+        return
     interval = entry.get("interval", 1)
     entry["last_review"] = submission_date.isoformat()
     entry["next_review"] = review_date(
         submission_date, interval, weekend_enabled
     ).isoformat()
-    entry.setdefault("processed_submission_commits", []).append(event.commit)
 
 
 def sync_new_problems(reviews: dict, repo_root: Path, today: date) -> tuple[dict, list[str], list[str]]:
@@ -298,27 +328,6 @@ def sync_new_problems(reviews: dict, repo_root: Path, today: date) -> tuple[dict
 
 
 # ---------------------------------------------------------------------------
-# Sorting helpers
-# ---------------------------------------------------------------------------
-
-_DIFFICULTY_ORDER = {"Hard": 0, "Medium": 1, "Easy": 2, "Unknown": 3}
-
-
-def _sort_key(
-    item: tuple[str, dict],
-    today: date,
-    weekend_enabled: bool = False,
-):
-    problem_id, entry = item
-    diff_rank = _DIFFICULTY_ORDER.get(entry.get("difficulty", "Unknown"), 3)
-    overdue = days_overdue(entry, today, weekend_enabled)
-    ease = entry.get("ease_factor", 2.5)
-    last = entry.get("last_review") or "0000-00-00"
-    # Sort: diff ASC, overdue DESC (negate), ease ASC, last ASC
-    return (diff_rank, -overdue, ease, last)
-
-
-# ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
 
@@ -336,16 +345,19 @@ def _build_report(
     lines = [
         f"📚 **LeetCode Review — {today.isoformat()}**",
         f"   {len(due_items)} problem(s) due\n",
-        f"{'Problem':<45} {'Topic':<30} {'Diff':<8} {'Overdue':>7}",
-        "-" * 95,
+        f"{'Problem':<45} {'Topic':<30} {'Diff':<8} {'Recall':>6} {'Overdue':>7}",
+        "-" * 102,
     ]
     for problem_id, entry in due_items:
         diff = entry.get("difficulty", "Unknown")
         topic = entry.get("topic", "Unknown")
         overdue = days_overdue(entry, today, weekend_enabled)
+        recall_pct = round(entry_retrievability(entry, today, weekend_enabled) * 100)
         emoji = _DIFFICULTY_EMOJI.get(diff, "⚪")
         overdue_str = f"+{overdue}d" if overdue > 0 else "today"
-        lines.append(f"{emoji} {problem_id:<43} {topic:<30} {diff:<8} {overdue_str:>7}")
+        lines.append(
+            f"{emoji} {problem_id:<43} {topic:<30} {diff:<8} {recall_pct:>5}% {overdue_str:>7}"
+        )
 
     return "\n".join(lines)
 
@@ -366,20 +378,8 @@ def run_daily(today: date | None = None) -> None:
         print(f"⏸️  Automation is paused until {pause_until}. Skipping daily review.")
         return
 
-    auto_forgot_after_days: int = config.get("auto_forgot_after_days", 14)
-
     reviews = _load_reviews()
     reviews, new_ids, completed_ids = sync_new_problems(reviews, _REPO_ROOT, today)
-
-    # Auto-forgot sweep: problems overdue beyond the threshold are penalised
-    # automatically so the queue doesn't grow without bound.
-    auto_forgot_ids: list[str] = []
-    for problem_id, entry in reviews.items():
-        if days_overdue(entry, today, weekend_enabled) > auto_forgot_after_days:
-            reviews[problem_id] = schedule(
-                entry, "Forgot", today, weekend_enabled
-            )
-            auto_forgot_ids.append(problem_id)
 
     _save_reviews(reviews)
 
@@ -390,18 +390,19 @@ def run_daily(today: date | None = None) -> None:
             f"📅 Recorded new submissions for {len(completed_ids)} problem(s): "
             f"{', '.join(sorted(completed_ids))}\n"
         )
-    if auto_forgot_ids:
-        print(
-            f"⚠️  Auto-marked {len(auto_forgot_ids)} problem(s) as Forgot "
-            f"(overdue > {auto_forgot_after_days} days): {', '.join(sorted(auto_forgot_ids))}\n"
-        )
 
     due_items = [
         (pid, entry)
         for pid, entry in reviews.items()
         if is_due(entry, today, weekend_enabled)
     ]
-    due_items.sort(key=lambda x: _sort_key(x, today, weekend_enabled))
+    daily_limit = max(1, int(config.get("daily_show_limit", 3)))
+    due_items = sort_due_items(
+        due_items,
+        today,
+        weekend_enabled,
+        backlog_mode=len(due_items) > daily_limit,
+    )
 
     print(_build_report(due_items, today, weekend_enabled))
 
@@ -411,21 +412,33 @@ def run_rate(problem_id: str, rating: str, today: date | None = None) -> None:
     if today is None:
         today = local_today(config.get("timezone"))
     weekend_enabled = config.get("weekend_enabled") is True
+    desired_retention = resolve_desired_retention(config.get("desired_retention"))
+    max_interval = resolve_max_interval(config.get("max_interval_days"))
     reviews = _load_reviews()
     if problem_id not in reviews:
         print(f"❌ Unknown problem: {problem_id}", file=sys.stderr)
         sys.exit(1)
 
-    reviews[problem_id] = schedule(
-        reviews[problem_id], rating, today, weekend_enabled  # type: ignore[arg-type]
+    scheduled_counts = count_scheduled_dates(
+        reviews, exclude_problem_id=problem_id, weekend_enabled=weekend_enabled
     )
+    reviews[problem_id] = schedule(
+        reviews[problem_id],
+        rating,  # type: ignore[arg-type]
+        today,
+        weekend_enabled,
+        desired_retention=desired_retention,
+        max_interval=max_interval,
+        scheduled_counts=scheduled_counts,
+    )
+    reviews[problem_id]["last_rated"] = today.isoformat()
     _save_reviews(reviews)
 
     entry = reviews[problem_id]
     print(
         f"✅ Rated '{problem_id}' as {rating}. "
         f"Next review: {entry['next_review']} (interval: {entry['interval']}d, "
-        f"ease: {entry['ease_factor']})"
+        f"stability: {entry['stability']}d)"
     )
 
 

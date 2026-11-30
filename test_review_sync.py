@@ -671,14 +671,14 @@ class WeekendConfigAndPreflightTests(unittest.TestCase):
 
 
 class DailyReviewTests(unittest.TestCase):
-    def test_auto_forgot_is_idempotent(self):
+    def test_overdue_problem_is_not_auto_marked_forgot(self):
         today = date(2026, 8, 6)
         reviews = {
             "problem": untouched_entry(
                 ease_factor=2.5,
                 interval=4,
-                last_review="2026-07-15",
-                next_review="2026-07-22",
+                last_review="2026-07-01",
+                next_review="2026-07-05",
                 review_count=2,
                 processed_submission_commits=[],
             )
@@ -694,39 +694,9 @@ class DailyReviewTests(unittest.TestCase):
             ):
                 review.run_daily(today)
 
-        self.assertEqual(reviews["problem"]["review_count"], 3)
-        self.assertEqual(reviews["problem"]["next_review"], "2026-08-07")
-
-    def test_auto_forgot_scheduling_uses_weekend_setting(self):
-        today = date(2026, 10, 2)
-        for weekend_enabled, expected in ((False, "2026-10-05"), (True, "2026-10-03")):
-            with self.subTest(weekend_enabled=weekend_enabled):
-                reviews = {
-                    "problem": untouched_entry(
-                        last_review="2026-09-01",
-                        next_review="2026-09-02",
-                        processed_submission_commits=[],
-                    )
-                }
-                config = {
-                    **CONFIG,
-                    "auto_forgot_after_days": 0,
-                    "system_start_date": None,
-                    "weekend_enabled": weekend_enabled,
-                }
-                with (
-                    patch.object(review, "_load_config", return_value=config),
-                    patch.object(review, "_load_reviews", return_value=reviews),
-                    patch.object(
-                        review,
-                        "sync_new_problems",
-                        return_value=(reviews, [], []),
-                    ),
-                    patch.object(review, "_save_reviews"),
-                ):
-                    review.run_daily(today)
-
-                self.assertEqual(reviews["problem"]["next_review"], expected)
+        self.assertEqual(reviews["problem"]["review_count"], 2)
+        self.assertEqual(reviews["problem"]["next_review"], "2026-07-05")
+        self.assertEqual(reviews["problem"]["interval"], 4)
 
     def test_rate_command_uses_weekend_setting(self):
         reviews = {"problem": untouched_entry(interval=1)}
@@ -804,7 +774,8 @@ class SchedulerAndCommentTests(unittest.TestCase):
             "2026-10-03",
         )
         rating_cases = [
-            ("Easy", date(2026, 9, 30), "2026-10-03"),
+            # FSRS initial intervals at R=0.85: Easy=5d, Medium=2d, Forgot=1d
+            ("Easy", date(2026, 9, 28), "2026-10-03"),
             ("Medium", date(2026, 10, 2), "2026-10-04"),
             ("Forgot", date(2026, 10, 2), "2026-10-03"),
         ]
@@ -934,7 +905,7 @@ class SchedulerAndCommentTests(unittest.TestCase):
 
     def test_comment_ratings_and_reset_use_weekend_setting(self):
         reviews = {
-            "easy": untouched_entry(interval=3),
+            "easy": untouched_entry(interval=1),
             "medium": untouched_entry(interval=1),
             "forgot": untouched_entry(interval=1),
             "reset": untouched_entry(interval=1, review_count=2),
@@ -949,7 +920,7 @@ class SchedulerAndCommentTests(unittest.TestCase):
 
         self.assertEqual(errors, [])
         self.assertEqual(len(results), 4)
-        self.assertEqual(reviews["easy"]["next_review"], "2026-10-10")
+        self.assertEqual(reviews["easy"]["next_review"], "2026-10-07")
         self.assertEqual(reviews["medium"]["next_review"], "2026-10-04")
         self.assertEqual(reviews["forgot"]["next_review"], "2026-10-03")
         self.assertEqual(reviews["reset"]["next_review"], "2026-10-03")
@@ -1036,18 +1007,9 @@ class SchedulerAndCommentTests(unittest.TestCase):
         self.assertFalse(prc.all_required_problems_reviewed(reviews, required_map, today))
 
     def test_intervals_round_halves_up(self):
-        cases = [
-            # 3 * 1.5 = 4.5; round() gave 4
-            ("Medium", untouched_entry(interval=3), 5),
-            # 2 * 2.25 = 4.5
-            ("Easy", untouched_entry(interval=2, ease_factor=2.1), 5),
-            # 75 * 1.38 is 103.49999999999999 as a float
-            ("Easy", untouched_entry(interval=75, ease_factor=1.23), 104),
-        ]
-        for rating, entry, expected in cases:
-            with self.subTest(rating=rating, interval=entry["interval"]):
-                result = scheduler.schedule(entry, rating, date(2026, 10, 6), True)
-                self.assertEqual(result["interval"], expected)
+        for value, expected in ((4.5, 5), (2.5, 3), (103.49999999999999, 104)):
+            with self.subTest(value=value):
+                self.assertEqual(scheduler._round_half_up(value), expected)
 
     def test_reset_keeps_completion_markers_and_clears_last_rated(self):
         entry = untouched_entry(
@@ -1137,7 +1099,7 @@ class SchedulerAndCommentTests(unittest.TestCase):
                 self.assertIn("⏭️ **Skipped**", prc.build_reply(results, errors))
                 entry = reviews["shared"]
                 self.assertEqual(entry["review_count"], 1)
-                self.assertEqual(entry["interval"], 3)
+                self.assertEqual(entry["interval"], 5)
                 self.assertEqual(sorted(entry["completed_in_issues"]), [69, 70])
 
     def test_rating_applies_when_last_rating_is_older_than_issue(self):
@@ -1549,6 +1511,243 @@ class WorkflowSafetyTests(unittest.TestCase):
         self.assertIn(
             'python scripts/review.py --today "$TODAY"',
             self.step(workflow, "Run review script"),
+        )
+
+
+class FSRSAndRecommendationTests(unittest.TestCase):
+    def test_fsrs_initial_intervals_at_default_retention(self):
+        today = date(2026, 10, 6)
+        for rating, expected_interval in (("Forgot", 1), ("Medium", 2), ("Easy", 5)):
+            with self.subTest(rating=rating):
+                updated = scheduler.schedule(
+                    untouched_entry(), rating, today, weekend_enabled=True
+                )
+                self.assertEqual(updated["interval"], expected_interval)
+                self.assertGreater(updated["stability"], 0)
+                self.assertGreaterEqual(updated["fsrs_difficulty"], 1.0)
+                self.assertLessEqual(updated["fsrs_difficulty"], 10.0)
+                self.assertEqual(updated["lapses"], 1 if rating == "Forgot" else 0)
+
+    def test_fsrs_overdue_recall_earns_larger_stability_than_on_time_or_early(self):
+        base = untouched_entry(
+            review_count=2,
+            stability=5.0,
+            fsrs_difficulty=5.0,
+            interval=8,
+            last_review="2026-10-01",
+            next_review="2026-10-09",
+        )
+        early = scheduler.schedule(base, "Easy", date(2026, 10, 3), weekend_enabled=True)
+        on_time = scheduler.schedule(base, "Easy", date(2026, 10, 9), weekend_enabled=True)
+        overdue = scheduler.schedule(base, "Easy", date(2026, 10, 29), weekend_enabled=True)
+
+        self.assertLess(early["stability"], on_time["stability"])
+        self.assertLess(on_time["stability"], overdue["stability"])
+        self.assertLess(early["interval"], on_time["interval"])
+        self.assertLess(on_time["interval"], overdue["interval"])
+
+    def test_fsrs_post_lapse_retains_partial_stability_and_respects_cap(self):
+        mature = untouched_entry(
+            review_count=5,
+            stability=40.0,
+            fsrs_difficulty=4.5,
+            interval=65,
+            last_review="2026-09-01",
+            next_review="2026-11-05",
+        )
+        lapsed = scheduler.schedule(mature, "Forgot", date(2026, 11, 5), weekend_enabled=True)
+        self.assertLess(lapsed["stability"], mature["stability"])
+        self.assertGreater(lapsed["interval"], 1)
+        self.assertLess(lapsed["interval"], 15)
+        self.assertEqual(lapsed["lapses"], 1)
+
+        capped = scheduler.schedule(
+            mature, "Easy", date(2026, 11, 5), weekend_enabled=True, max_interval=90
+        )
+        self.assertLessEqual(capped["interval"], 90)
+
+    def test_legacy_sm2_entry_migrates_seamlessly(self):
+        legacy = untouched_entry(
+            ease_factor=2.8,
+            interval=20,
+            last_review="2026-10-01",
+            next_review="2026-10-21",
+            review_count=4,
+        )
+        updated = scheduler.schedule(legacy, "Easy", date(2026, 10, 21), weekend_enabled=True)
+        self.assertIn("stability", updated)
+        self.assertIn("fsrs_difficulty", updated)
+        self.assertGreater(updated["interval"], 20)
+        self.assertEqual(updated["review_count"], 5)
+
+    def test_load_balanced_review_date_avoids_crowded_day(self):
+        start = date(2026, 10, 5)  # Monday; +14d = Monday 2026-10-19
+        crowded = {date(2026, 10, 19): 5}
+        chosen, chosen_iv = scheduler.balanced_review_date(
+            start, 14, weekend_enabled=False, scheduled_counts=crowded
+        )
+        self.assertNotEqual(chosen, date(2026, 10, 19))
+        self.assertLess(chosen.weekday(), 5)
+        self.assertAlmostEqual(chosen_iv, 14, delta=1)
+
+        # Short intervals (<7d) are never fuzzed
+        short_date, short_iv = scheduler.balanced_review_date(
+            start, 5, weekend_enabled=True, scheduled_counts={date(2026, 10, 10): 9}
+        )
+        self.assertEqual(short_date, date(2026, 10, 10))
+        self.assertEqual(short_iv, 5)
+
+    def test_backlog_sorts_by_descending_retrievability_and_interleaves_patterns(self):
+        today = date(2026, 11, 30)
+        reviews = {
+            # Three Graphs problems near the top of R
+            "clone-graph": untouched_entry(
+                review_count=3, stability=10.0, last_review="2026-11-20", next_review="2026-11-30"
+            ),
+            "course-schedule": untouched_entry(
+                review_count=3, stability=10.0, last_review="2026-11-19", next_review="2026-11-29"
+            ),
+            "rotting-fruit": untouched_entry(
+                review_count=3, stability=10.0, last_review="2026-11-18", next_review="2026-11-28"
+            ),
+            # Distinct patterns with slightly lower R
+            "house-robber": untouched_entry(
+                review_count=3, stability=10.0, last_review="2026-11-16", next_review="2026-11-26"
+            ),
+            "merge-intervals": untouched_entry(
+                review_count=3, stability=10.0, last_review="2026-11-15", next_review="2026-11-25"
+            ),
+            # Very low R (deeply overdue)
+            "valid-sudoku": untouched_entry(
+                review_count=3, stability=2.0, last_review="2026-11-01", next_review="2026-11-03"
+            ),
+        }
+        with (
+            patch.object(issue_formatter, "_load_reviews", return_value=reviews),
+            patch.object(
+                issue_formatter,
+                "_load_config",
+                return_value={"daily_show_limit": 3, "recommend_new_problem": False},
+            ),
+        ):
+            body, shown = issue_formatter.build_issue_body(today)
+
+        shown_ids = [pid for pid, _ in shown]
+        # Highest-R Graphs item + two other distinct patterns, not 3 Graphs items
+        self.assertEqual(shown_ids, ["clone-graph", "house-robber", "merge-intervals"])
+        # Algorithmic pattern must stay hidden from the daily prompt
+        self.assertNotIn("1-D DP", body)
+        self.assertNotIn("Graphs", body)
+
+    def test_every_solved_problem_has_a_neetcode_pattern(self):
+        from discovery import neetcode_pattern
+
+        root = Path(__file__).parent / "Data Structures & Algorithms"
+        missing = [
+            p.name
+            for p in root.iterdir()
+            if p.is_dir() and neetcode_pattern(p.name) is None
+        ]
+        self.assertEqual(missing, [])
+
+    def test_recommended_new_problem_is_optional_and_balanced_by_pattern(self):
+        today = date(2026, 11, 30)
+        reviews = {
+            "clone-graph": untouched_entry(
+                difficulty="Medium", last_review="2026-11-20", next_review="2026-11-30"
+            ),
+        }
+        discovered = {
+            "clone-graph": {"topic": "Data Structures & Algorithms", "difficulty": "Medium"},
+            "course-schedule": {"topic": "Data Structures & Algorithms", "difficulty": "Medium"},
+            "single-number": {"topic": "Data Structures & Algorithms", "difficulty": "Easy"},
+            "house-robber": {"topic": "Data Structures & Algorithms", "difficulty": "Medium"},
+        }
+        with (
+            patch.object(issue_formatter, "_load_reviews", return_value=reviews),
+            patch.object(issue_formatter, "discover_problems", return_value=discovered),
+            patch.object(
+                issue_formatter,
+                "_load_config",
+                return_value={"daily_show_limit": 3, "recommend_new_problem": True},
+            ),
+        ):
+            body, shown = issue_formatter.build_issue_body(today)
+
+        self.assertEqual([pid for pid, _ in shown], ["clone-graph"])
+        self.assertIn("### 🆕 Recommended New Problem", body)
+        self.assertIn("1 of 4 solved problems covered", body)
+        self.assertIn("2. 🟢 **Single Number**", body)
+        self.assertEqual(
+            prc.extract_problem_map(body),
+            {"1": "clone-graph", "2": "single-number"},
+        )
+        self.assertEqual(
+            prc.extract_required_problem_map(body, prc.extract_problem_map(body)),
+            {"1": "clone-graph"},
+        )
+        # Pattern hint stays hidden
+        self.assertNotIn("Bit Manipulation", body)
+
+    def test_recommended_new_problem_opens_issue_when_no_reviews_are_due(self):
+        today = date(2026, 11, 30)
+        reviews = {
+            "clone-graph": untouched_entry(
+                difficulty="Medium", last_review="2026-11-28", next_review="2026-12-10"
+            ),
+        }
+        discovered = {
+            "clone-graph": {"topic": "Data Structures & Algorithms", "difficulty": "Medium"},
+            "single-number": {"topic": "Data Structures & Algorithms", "difficulty": "Easy"},
+        }
+        with (
+            patch.object(issue_formatter, "_load_reviews", return_value=reviews),
+            patch.object(issue_formatter, "discover_problems", return_value=discovered),
+            patch.object(
+                issue_formatter,
+                "_load_config",
+                return_value={"daily_show_limit": 3, "recommend_new_problem": True},
+            ),
+        ):
+            body, shown = issue_formatter.build_issue_body(today)
+
+        self.assertEqual([pid for pid, _ in shown], ["single-number"])
+        self.assertIn("1 of 2 solved problems covered", body)
+        self.assertEqual(
+            prc.extract_required_problem_map(body, prc.extract_problem_map(body)),
+            {"1": "single-number"},
+        )
+
+    def test_rating_recommended_new_problem_enrolls_it_into_reviews(self):
+        today = date(2026, 11, 30)
+        reviews = {}
+        discovered = {
+            "single-number": {
+                "topic": "Data Structures & Algorithms",
+                "difficulty": "Easy",
+            }
+        }
+        results, errors = prc.process_commands(
+            [(4, "Easy")],
+            {"4": "single-number"},
+            reviews,
+            today,
+            comment_id=999,
+            issue_date=today,
+            issue_number=101,
+            discovered=discovered,
+        )
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 1)
+        self.assertIn("single-number", reviews)
+        entry = reviews["single-number"]
+        self.assertEqual(entry["difficulty"], "Easy")
+        self.assertEqual(entry["topic"], "Data Structures & Algorithms")
+        self.assertEqual(entry["review_count"], 1)
+        self.assertEqual(entry["interval"], 5)
+        self.assertEqual(entry["completed_in_issues"], [101])
+        self.assertTrue(
+            prc.all_required_problems_reviewed(reviews, {"4": "single-number"}, today, 101)
         )
 
 

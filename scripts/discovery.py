@@ -204,6 +204,212 @@ def infer_difficulty(problem_id: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# NeetCode 150 algorithmic patterns, keyed by NeetCode problem slug
+# ---------------------------------------------------------------------------
+
+_PATTERN_GROUPS: dict[str, set[str]] = {
+    "Arrays & Hashing": {
+        "anagram-groups",
+        "duplicate-integer",
+        "is-anagram",
+        "longest-consecutive-sequence",
+        "products-of-array-discluding-self",
+        "string-encode-and-decode",
+        "top-k-elements-in-list",
+        "two-integer-sum",
+        "valid-sudoku",
+    },
+    "Two Pointers": {
+        "is-palindrome",
+        "max-water-container",
+        "three-integer-sum",
+        "trapping-rain-water",
+        "two-integer-sum-ii",
+    },
+    "Sliding Window": {
+        "buy-and-sell-crypto",
+        "longest-repeating-substring-with-replacement",
+        "longest-substring-without-duplicates",
+        "minimum-window-with-characters",
+        "permutation-string",
+        "sliding-window-maximum",
+    },
+    "Stack": {
+        "car-fleet",
+        "daily-temperatures",
+        "evaluate-reverse-polish-notation",
+        "generate-parentheses",
+        "largest-rectangle-in-histogram",
+        "minimum-stack",
+        "validate-parentheses",
+    },
+    "Binary Search": {
+        "binary-search",
+        "eating-bananas",
+        "find-minimum-in-rotated-sorted-array",
+        "find-target-in-rotated-sorted-array",
+        "median-of-two-sorted-arrays",
+        "search-2d-matrix",
+        "time-based-key-value-store",
+    },
+    "Linked List": {
+        "add-two-numbers",
+        "copy-linked-list-with-random-pointer",
+        "find-duplicate-integer",
+        "linked-list-cycle-detection",
+        "lru-cache",
+        "merge-k-sorted-linked-lists",
+        "merge-two-sorted-linked-lists",
+        "remove-node-from-end-of-linked-list",
+        "reorder-linked-list",
+        "reverse-a-linked-list",
+        "reverse-nodes-in-k-group",
+    },
+    "Trees": {
+        "balanced-binary-tree",
+        "binary-tree-diameter",
+        "binary-tree-from-preorder-and-inorder-traversal",
+        "binary-tree-maximum-path-sum",
+        "binary-tree-right-side-view",
+        "count-good-nodes-in-binary-tree",
+        "depth-of-binary-tree",
+        "insert-into-a-binary-search-tree",
+        "invert-a-binary-tree",
+        "kth-smallest-integer-in-bst",
+        "level-order-traversal-of-binary-tree",
+        "lowest-common-ancestor-in-binary-search-tree",
+        "same-binary-tree",
+        "serialize-and-deserialize-binary-tree",
+        "subtree-of-a-binary-tree",
+        "valid-binary-search-tree",
+    },
+    "Tries": {
+        "design-word-search-data-structure",
+        "implement-prefix-tree",
+        "search-for-word-ii",
+    },
+    "Heap / Priority Queue": {
+        "design-twitter-feed",
+        "find-median-in-a-data-stream",
+        "k-closest-points-to-origin",
+        "kth-largest-element-in-an-array",
+        "kth-largest-integer-in-a-stream",
+        "last-stone-weight",
+        "task-scheduling",
+    },
+    "Backtracking": {
+        "combination-target-sum",
+        "combination-target-sum-ii",
+        "combinations-of-a-phone-number",
+        "n-queens",
+        "palindrome-partitioning",
+        "permutations",
+        "search-for-word",
+        "subsets",
+        "subsets-ii",
+    },
+    "Graphs": {
+        "clone-graph",
+        "count-connected-components",
+        "count-number-of-islands",
+        "course-schedule",
+        "course-schedule-ii",
+        "islands-and-treasure",
+        "max-area-of-island",
+        "pacific-atlantic-water-flow",
+        "redundant-connection",
+        "rotting-fruit",
+        "surrounded-regions",
+        "valid-tree",
+        "word-ladder",
+    },
+    "Advanced Graphs": {
+        "cheapest-flight-path",
+        "foreign-dictionary",
+        "min-cost-to-connect-points",
+        "network-delay-time",
+        "reconstruct-flight-path",
+        "swim-in-rising-water",
+    },
+    "1-D DP": {
+        "climbing-stairs",
+        "coin-change",
+        "decode-ways",
+        "house-robber",
+        "house-robber-ii",
+        "longest-increasing-subsequence",
+        "longest-palindromic-substring",
+        "maximum-product-subarray",
+        "min-cost-climbing-stairs",
+        "palindromic-substrings",
+        "partition-equal-subset-sum",
+        "word-break",
+    },
+    "2-D DP": {
+        "burst-balloons",
+        "buy-and-sell-crypto-with-cooldown",
+        "coin-change-ii",
+        "count-paths",
+        "count-subsequences",
+        "edit-distance",
+        "interleaving-string",
+        "longest-common-subsequence",
+        "longest-increasing-path-in-matrix",
+        "regular-expression-matching",
+        "target-sum",
+    },
+    "Greedy": {
+        "gas-station",
+        "hand-of-straights",
+        "jump-game",
+        "jump-game-ii",
+        "maximum-subarray",
+        "merge-triplets-to-form-target",
+        "partition-labels",
+        "valid-parenthesis-string",
+    },
+    "Intervals": {
+        "insert-new-interval",
+        "meeting-schedule",
+        "meeting-schedule-ii",
+        "merge-intervals",
+        "minimum-interval-including-query",
+        "non-overlapping-intervals",
+    },
+    "Math & Geometry": {
+        "count-squares",
+        "multiply-strings",
+        "non-cyclical-number",
+        "plus-one",
+        "pow-x-n",
+        "rotate-matrix",
+        "set-zeroes-in-matrix",
+        "spiral-matrix",
+    },
+    "Bit Manipulation": {
+        "counting-bits",
+        "missing-number",
+        "number-of-one-bits",
+        "reverse-bits",
+        "reverse-integer",
+        "single-number",
+        "sum-of-two-integers",
+    },
+}
+
+_PATTERNS: dict[str, str] = {
+    slug: pattern
+    for pattern, slugs in _PATTERN_GROUPS.items()
+    for slug in slugs
+}
+
+
+def neetcode_pattern(problem_id: str) -> str | None:
+    """Return the NeetCode 150 algorithmic pattern for a known problem slug, or None."""
+    return _PATTERNS.get(problem_id.lower())
+
+
+# ---------------------------------------------------------------------------
 # Repository scanning
 # ---------------------------------------------------------------------------
 
