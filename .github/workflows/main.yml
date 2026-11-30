@@ -2,9 +2,7 @@ name: Daily LeetCode Review
 
 on:
   schedule:
-    # Runs daily at 05:00 UTC; the preflight step picks the review day in the
-    # configured timezone (UTC by default) and applies the weekend policy
-    - cron: "0 5 * * *"
+    - cron: "17 5 * * *"
   workflow_dispatch:
 
 jobs:
