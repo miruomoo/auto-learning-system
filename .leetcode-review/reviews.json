@@ -393,6 +393,26 @@
     "review_count": 6,
     "topic": "Data Structures & Algorithms"
   },
+  "gas-station": {
+    "completed_in_issues": [
+      112
+    ],
+    "difficulty": "Medium",
+    "ease_factor": 2.5,
+    "fsrs_difficulty": 7.1949,
+    "interval": 1,
+    "lapses": 1,
+    "last_rated": "2026-12-05",
+    "last_review": "2026-12-05",
+    "next_review": "2026-12-07",
+    "processed_rating_comment_ids": [
+      "7429333606"
+    ],
+    "processed_submission_commits": [],
+    "review_count": 1,
+    "stability": 0.4026,
+    "topic": "Data Structures & Algorithms"
+  },
   "house-robber": {
     "completed_in_issues": [
       90,
