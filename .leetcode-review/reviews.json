@@ -962,19 +962,23 @@
   },
   "permutation-string": {
     "completed_in_issues": [
-      86
+      86,
+      113
     ],
     "difficulty": "Medium",
     "ease_factor": 2.5,
-    "interval": 20,
-    "last_rated": "2026-10-29",
-    "last_review": "2026-10-29",
-    "next_review": "2026-11-18",
+    "fsrs_difficulty": 4.66,
+    "interval": 163,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-05-19",
     "processed_rating_comment_ids": [
       "5840895714",
       "5897213242",
       "6001381465",
-      "6487140681"
+      "6487140681",
+      "7498700692"
     ],
     "processed_submission_commits": [
       "3a01f69b3d5b110e68ee8505f29b0850edc491df",
@@ -984,7 +988,8 @@
       "112ee0f55d3ac04872cd7efdff8d810c722e4936",
       "da75314793d4547fe8e0549dd1f242de6cffa648"
     ],
-    "review_count": 5,
+    "review_count": 6,
+    "stability": 99.5028,
     "topic": "Data Structures & Algorithms"
   },
   "permutations": {
