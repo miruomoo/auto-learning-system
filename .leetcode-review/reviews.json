@@ -60,16 +60,20 @@
   },
   "burst-balloons": {
     "completed_in_issues": [
-      80
+      80,
+      113
     ],
     "difficulty": "Hard",
     "ease_factor": 3.0,
-    "interval": 41,
-    "last_rated": "2026-10-21",
-    "last_review": "2026-10-21",
-    "next_review": "2026-12-01",
+    "fsrs_difficulty": 2.448,
+    "interval": 179,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-06-04",
     "processed_rating_comment_ids": [
-      "6305364366"
+      "6305364366",
+      "7498491945"
     ],
     "processed_submission_commits": [
       "49b085738b4584bb88e51b4b9415cfab75533f89",
@@ -77,7 +81,8 @@
       "5113d172a882554d4e527ceb4d77e11c5216c4c4",
       "1a3c951860916090c00bd46ca3a8308b71749b27"
     ],
-    "review_count": 7,
+    "review_count": 8,
+    "stability": 169.1375,
     "topic": "Data Structures & Algorithms"
   },
   "buy-and-sell-crypto-with-cooldown": {
@@ -645,18 +650,22 @@
   "longest-substring-without-duplicates": {
     "completed_in_issues": [
       92,
-      108
+      108,
+      113
     ],
     "difficulty": "Medium",
     "ease_factor": 2.75,
-    "interval": 8,
-    "last_rated": "2026-11-28",
-    "last_review": "2026-11-28",
-    "next_review": "2026-12-07",
+    "fsrs_difficulty": 3.554,
+    "interval": 57,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-02-02",
     "processed_rating_comment_ids": [
       "5974596403",
       "6670707571",
-      "7232030451"
+      "7232030451",
+      "7498491945"
     ],
     "processed_submission_commits": [
       "b5fae662d80a166438da46b8c09a68107f076424",
@@ -666,24 +675,29 @@
       "ae814cc0ebca9159400b35d151fa8a1cdbb10de5",
       "a1ce09ef1a32f9fea2504f30ae2834c147cd5909"
     ],
-    "review_count": 4,
+    "review_count": 5,
+    "stability": 33.9966,
     "topic": "Data Structures & Algorithms"
   },
   "lowest-common-ancestor-in-binary-search-tree": {
     "completed_in_issues": [
       92,
-      108
+      108,
+      113
     ],
     "difficulty": "Medium",
     "ease_factor": 2.75,
-    "interval": 8,
-    "last_rated": "2026-11-29",
-    "last_review": "2026-11-29",
-    "next_review": "2026-12-07",
+    "fsrs_difficulty": 3.554,
+    "interval": 51,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-01-27",
     "processed_rating_comment_ids": [
       "5974596403",
       "6670707571",
-      "7249470113"
+      "7249470113",
+      "7498491945"
     ],
     "processed_submission_commits": [
       "2a45f9a70108e6fa0230e48f646654699f0f30b2",
@@ -692,7 +706,8 @@
       "0001203f8030b9ed4e34355a74b5004682522733",
       "0c45fc1e182ec3c363bbb2d717b0dbfe9df0fed4"
     ],
-    "review_count": 4,
+    "review_count": 5,
+    "stability": 31.3984,
     "topic": "Data Structures & Algorithms"
   },
   "lru-cache": {
