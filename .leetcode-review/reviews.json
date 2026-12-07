@@ -314,18 +314,22 @@
   },
   "daily-temperatures": {
     "completed_in_issues": [
-      83
+      83,
+      112
     ],
     "difficulty": "Medium",
     "ease_factor": 2.95,
-    "interval": 24,
-    "last_rated": "2026-10-23",
-    "last_review": "2026-10-23",
-    "next_review": "2026-11-16",
+    "fsrs_difficulty": 2.6692,
+    "interval": 180,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-06-07",
     "processed_rating_comment_ids": [
       "5809039567",
       "5918515022",
-      "6371659486"
+      "6371659486",
+      "7472753473"
     ],
     "processed_submission_commits": [
       "6e5dec87b4f60081b2655ab7de4f3423335d73ac",
@@ -335,7 +339,8 @@
       "cc9b5ad876df64d2d24c97777d9d3d457e39800e",
       "e2651c003692d79ea40b326fcbbd6c6a2f87794b"
     ],
-    "review_count": 3,
+    "review_count": 4,
+    "stability": 142.9069,
     "topic": "Data Structures & Algorithms"
   },
   "eating-bananas": {
@@ -719,22 +724,27 @@
   },
   "max-area-of-island": {
     "completed_in_issues": [
-      96
+      96,
+      112
     ],
     "difficulty": "Medium",
     "ease_factor": 2.65,
-    "interval": 3,
-    "last_rated": "2026-11-11",
-    "last_review": "2026-11-11",
-    "next_review": "2026-11-16",
+    "fsrs_difficulty": 3.9964,
+    "interval": 82,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-03-01",
     "processed_rating_comment_ids": [
-      "6809991787"
+      "6809991787",
+      "7472753473"
     ],
     "processed_submission_commits": [
       "cac089ce83495883da16cac72c1231003ceeaee4",
       "ea1d66d626735aeb42ce5b50887abaf243361c1d"
     ],
-    "review_count": 1,
+    "review_count": 2,
+    "stability": 49.9653,
     "topic": "Data Structures & Algorithms"
   },
   "max-water-container": {
@@ -1012,22 +1022,27 @@
   },
   "reverse-a-linked-list": {
     "completed_in_issues": [
-      99
+      99,
+      112
     ],
     "difficulty": "Easy",
     "ease_factor": 2.45,
-    "interval": 2,
-    "last_rated": "2026-11-16",
-    "last_review": "2026-11-16",
-    "next_review": "2026-11-18",
+    "fsrs_difficulty": 4.8812,
+    "interval": 55,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2027-02-01",
     "processed_rating_comment_ids": [
-      "6932226121"
+      "6932226121",
+      "7472753473"
     ],
     "processed_submission_commits": [
       "a44a552e78b07c9c19103ede08566ad4bbe8f387",
       "ce9e49aa29469af5c9e1a21794943d7040eb5a2c"
     ],
-    "review_count": 2,
+    "review_count": 3,
+    "stability": 33.8051,
     "topic": "Data Structures & Algorithms"
   },
   "rotting-fruit": {
