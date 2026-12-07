@@ -31,6 +31,26 @@
     "stability": 120.4251,
     "topic": "Data Structures & Algorithms"
   },
+  "binary-search": {
+    "completed_in_issues": [
+      113
+    ],
+    "difficulty": "Easy",
+    "ease_factor": 2.5,
+    "fsrs_difficulty": 5.2824,
+    "interval": 5,
+    "lapses": 0,
+    "last_rated": "2026-12-07",
+    "last_review": "2026-12-07",
+    "next_review": "2026-12-14",
+    "processed_rating_comment_ids": [
+      "7498600077"
+    ],
+    "processed_submission_commits": [],
+    "review_count": 1,
+    "stability": 3.173,
+    "topic": "Data Structures & Algorithms"
+  },
   "binary-tree-right-side-view": {
     "completed_in_issues": [
       91,
