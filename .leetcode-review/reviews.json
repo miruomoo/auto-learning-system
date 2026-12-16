@@ -498,7 +498,8 @@
       "84baef510ae7c8a426efe5e976048f9cc40a657b",
       "d1ccc5b7cad0412fa57095e4efd5d427396edd80",
       "fa5d5701e961c17d89198a642933260192b934af",
-      "042f10db4d12fccfe4b8ef70c8772d904e30297d"
+      "042f10db4d12fccfe4b8ef70c8772d904e30297d",
+      "40932147cf5dd54651d718dc0fcd82fd71915638"
     ],
     "review_count": 4,
     "stability": 37.9155,
@@ -526,6 +527,23 @@
       "9bc5528034fe9c081daf57ea1535b1162693c72a"
     ],
     "review_count": 3,
+    "topic": "Data Structures & Algorithms"
+  },
+  "insert-new-interval": {
+    "difficulty": "Medium",
+    "ease_factor": 2.5,
+    "interval": 1,
+    "lapses": 0,
+    "last_review": "2026-12-16",
+    "next_review": "2026-12-17",
+    "processed_submission_commits": [
+      "5f8b0b9fd016e6ce3502ba612ab94c03f5faf2c5",
+      "12941af51812a3865837db9203a393902426c684",
+      "9c4dd3cd8a94a0f9a8b8f7cfe34716b6c2b37aff",
+      "4525f4b7868cb09bd220858002b09fc8da6b28cb",
+      "808612dc49e94ca8dc16f23bb608c9aed697cc63"
+    ],
+    "review_count": 0,
     "topic": "Data Structures & Algorithms"
   },
   "jump-game": {
